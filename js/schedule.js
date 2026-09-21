@@ -1063,8 +1063,15 @@ const Schedule = (function () {
         if (ev.cancelable) ev.preventDefault();
         endDrag();
       } else if (!activated) {
-        // 未激活拖拽视为点击 → 打开课程信息
-        openModal(weekKey, slot);
+        // 未激活拖拽视为点击；v5.41 按格子类型分发——值周格走 editDuty（此前一律 openModal，
+        // 轻点守操/守餐/守午休/放学等已有内容的值周格会误开「添加课程」弹窗）
+        if (ev.cancelable) ev.preventDefault(); // 阻止合成 click 二次触发 editDuty
+        if (/^duty:/.test(slot)) {
+          const p = slot.split(':');
+          editDuty(parseInt(p[1], 10), parseInt(p[2], 10), weekKey);
+        } else {
+          openModal(weekKey, slot);
+        }
       }
     }
 

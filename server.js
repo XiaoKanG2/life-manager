@@ -318,6 +318,153 @@ function totalPending() {
   return n;
 }
 
+// ==================== 家庭菜谱存储 ====================
+// 数据文件 data/recipe.json + 滚动快照 data/recipe.snap-<bootId>.json（同 plans 机制，防部署覆盖）。
+// 服务端是菜谱唯一权威源：前端改动全量上传（save），其他设备/分享页从 data 读取；
+// 访客点菜在服务端累加 dish.orderTimes，owner 上传保存时按菜品 id 合并回写，点菜统计不丢。
+const RECIPE_PATH = path.join(DATA_DIR, 'recipe.json');
+const RECIPE_SNAP_PREFIX = 'recipe.snap-';
+const RECIPE_SNAP_KEEP = 3;
+const RECIPE_BODY_MAX = 20 * 1024 * 1024; // 菜品图片为压缩后 dataURL，整包放宽到 20MB
+const ORDERS_KEEP = 100;                  // 保留最近点菜记录条数
+
+// 读取单个菜谱候选文件 → { store, dishes }；格式不合法返回 null
+function readRecipeFile(fp) {
+  try {
+    const s = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    if (!s || typeof s !== 'object' || !s.data || !Array.isArray(s.data.dishes) || !Array.isArray(s.data.categories)) return null;
+    return { store: s, dishes: s.data.dishes.length, updated: Number(s.updatedAt) || 0, file: fp };
+  } catch (e) { return null; }
+}
+
+// 择优载入：主文件 + 滚动快照，选「updatedAt 最新且菜品最多」的一份
+function loadRecipe() {
+  let files = [];
+  try {
+    files = fs.readdirSync(DATA_DIR)
+      .filter(f => f === 'recipe.json' || (f.indexOf(RECIPE_SNAP_PREFIX) === 0 && /\.json$/.test(f)))
+      .map(f => path.join(DATA_DIR, f));
+  } catch (e) { files = []; }
+  const cands = files.map(readRecipeFile).filter(Boolean);
+  if (!cands.length) {
+    return { data: { ver: 1, categories: [], dishes: [] }, orders: [], savedAt: 0, updatedAt: 0 };
+  }
+  cands.sort((a, b) => (b.updated - a.updated) || (b.dishes - a.dishes));
+  const best = cands[0];
+  const s = best.store;
+  if (!Array.isArray(s.orders)) s.orders = [];
+  if (!s.savedAt) s.savedAt = 0;
+  if (cands.length > 1) console.log('[recipe] 载入 ' + path.basename(best.file) + '（' + best.dishes + ' 道菜 / ' + cands.length + ' 个候选）');
+  return s;
+}
+
+function pruneRecipeSnaps() {
+  try {
+    const snaps = fs.readdirSync(DATA_DIR)
+      .filter(f => f.indexOf(RECIPE_SNAP_PREFIX) === 0 && /\.json$/.test(f))
+      .map(f => {
+        const fp = path.join(DATA_DIR, f);
+        let m = 0;
+        try { m = fs.statSync(fp).mtimeMs; } catch (e) {}
+        return { fp: fp, m: m };
+      })
+      .sort((a, b) => b.m - a.m);
+    snaps.slice(RECIPE_SNAP_KEEP).forEach(x => { try { fs.unlinkSync(x.fp); } catch (e) {} });
+  } catch (e) {}
+}
+
+function persistRecipe() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    recipeStore.savedAt = Date.now();
+    const data = JSON.stringify(recipeStore);
+    fs.writeFileSync(RECIPE_PATH, data);
+    fs.writeFileSync(path.join(DATA_DIR, RECIPE_SNAP_PREFIX + BOOT_ID + '.json'), data);
+    pruneRecipeSnaps();
+  } catch (e) { console.error('recipe persist fail', e.message); }
+}
+
+const recipeStore = loadRecipe();
+
+// 保存（全量替换）：清洗数据形态；按菜品 id 合并服务端的 orderTimes（访客点菜统计以服务端为准）
+function recipeSave(inData) {
+  if (!inData || typeof inData !== 'object') return null;
+  if (!Array.isArray(inData.categories) || !Array.isArray(inData.dishes)) return null;
+  const prevTimes = {};
+  (recipeStore.data && Array.isArray(recipeStore.data.dishes) ? recipeStore.data.dishes : []).forEach(d => {
+    if (d && d.id) prevTimes[d.id] = Number(d.orderTimes) || 0;
+  });
+  const dishes = inData.dishes.slice(0, 500).map(d => {
+    if (!d || typeof d !== 'object' || !d.id) return null;
+    return {
+      id: String(d.id).slice(0, 40),
+      name: String(d.name || '').trim().slice(0, 40) || '未命名菜品',
+      catId: String(d.catId || '').slice(0, 40),
+      img: (typeof d.img === 'string' && d.img.length <= 2 * 1024 * 1024) ? d.img : '', // 单图上限 2MB（dataURL）
+      steps: String(d.steps || '').slice(0, 5000),
+      rating: Math.max(0, Math.min(5, Number(d.rating) || 0)),
+      cost: (d.cost === '' || d.cost == null) ? '' : String(d.cost).slice(0, 20),
+      note: String(d.note || '').slice(0, 500),
+      orderTimes: Math.max(prevTimes[d.id] || 0, Number(d.orderTimes) || 0), // 服务端统计优先
+      createdAt: Number(d.createdAt) || 0,
+      updatedAt: Number(d.updatedAt) || 0
+    };
+  }).filter(Boolean);
+  const categories = inData.categories.slice(0, 50).map(c => {
+    if (!c || typeof c !== 'object' || !c.id) return null;
+    return { id: String(c.id).slice(0, 40), name: String(c.name || '').trim().slice(0, 20) || '未分类', emoji: String(c.emoji || '').slice(0, 8) };
+  }).filter(Boolean);
+  recipeStore.data = { ver: 1, categories: categories, dishes: dishes };
+  recipeStore.updatedAt = Date.now();
+  persistRecipe();
+  return recipeStore.data;
+}
+
+// 访客点菜：校验菜品 → 累加 orderTimes → 记录 → 返回 {ok, items, push}
+function recipeOrder(body) {
+  const who = String(body && body.name || '').trim().slice(0, 20);
+  if (!who) return { error: 'missing name' };
+  const rawItems = Array.isArray(body && body.items) ? body.items : [];
+  const dishes = recipeStore.data.dishes || [];
+  const byId = {};
+  dishes.forEach(d => { byId[d.id] = d; });
+  const items = [];
+  const seen = {};
+  rawItems.forEach(it => {
+    const id = String(it && it.dishId || '').slice(0, 40);
+    const qty = Math.max(1, Math.min(20, Number(it && it.qty) || 1));
+    if (!id || seen[id] || !byId[id]) return;
+    seen[id] = 1;
+    items.push({ dishId: id, dishName: byId[id].name, qty: qty });
+    byId[id].orderTimes = (Number(byId[id].orderTimes) || 0) + qty; // 点过次数累加
+  });
+  if (!items.length) return { error: 'no valid dishes' };
+  const note = String(body && body.note || '').trim().slice(0, 200);
+  const order = { id: 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: who, items: items, note: note, ts: Date.now() };
+  recipeStore.orders = [order].concat(Array.isArray(recipeStore.orders) ? recipeStore.orders : []).slice(0, ORDERS_KEEP);
+  recipeStore.updatedAt = Date.now();
+  persistRecipe();
+  return { order: order };
+}
+
+function recipeOrders(limit) {
+  const n = (typeof limit === 'number' && limit > 0) ? Math.min(limit, ORDERS_KEEP) : 20;
+  return (recipeStore.orders || []).slice(0, n);
+}
+
+// 删除一条点菜记录（owner 整理用；只删记录，不动菜品点过次数统计）
+function recipeOrderDelete(id) {
+  id = String(id || '');
+  if (!id) return false;
+  const arr = Array.isArray(recipeStore.orders) ? recipeStore.orders : [];
+  const idx = arr.findIndex(o => o && o.id === id);
+  if (idx < 0) return false;
+  arr.splice(idx, 1);
+  recipeStore.updatedAt = Date.now();
+  persistRecipe();
+  return true;
+}
+
 // ==================== 微信推送 ====================
 
 function httpsJson(method, host, apiPath, headers, body) {
@@ -494,10 +641,11 @@ function serveStatic(req, res, pathname) {
   });
 }
 
-function readBody(req) {
+function readBody(req, maxBytes) {
+  const cap = maxBytes || 1e6;
   return new Promise(resolve => {
     let d = '';
-    req.on('data', c => { d += c; if (d.length > 1e6) req.destroy(); });
+    req.on('data', c => { d += c; if (d.length > cap) req.destroy(); });
     req.on('end', () => {
       try { resolve(JSON.parse(d)); } catch (e) { resolve({}); }
     });
@@ -626,6 +774,62 @@ const server = http.createServer(async (req, res) => {
     json(res, 200, { ok: true, plans: plans.length, nextFireAt: nextFireAt() });
     return;
   }
+  // ==================== 家庭菜谱 API ====================
+  // 菜谱数据（公开读）：分享点菜页 menu.html 与各设备同步都从这里取
+  if (p === '/api/recipe/data' && req.method === 'GET') {
+    json(res, 200, {
+      ok: true,
+      data: recipeStore.data,
+      orders: recipeOrders(10),
+      updatedAt: recipeStore.updatedAt || 0,
+      savedAt: recipeStore.savedAt || 0
+    });
+    return;
+  }
+  // 保存菜谱（owner 全量上传）：adminKey 已配置时必须携带；orderTimes 服务端合并，点菜统计不丢
+  if (p === '/api/recipe/save' && req.method === 'POST') {
+    const body = await readBody(req, RECIPE_BODY_MAX);
+    const cfg = loadConfig();
+    if (cfg.adminKey && String(body.adminKey || '') !== String(cfg.adminKey)) {
+      json(res, 403, { ok: false, error: '管理密钥不正确' });
+      return;
+    }
+    const data = recipeSave(body.data);
+    if (!data) { json(res, 400, { ok: false, error: 'invalid recipe data' }); return; }
+    json(res, 200, { ok: true, updatedAt: recipeStore.updatedAt, dishes: data.dishes.length });
+    return;
+  }
+  // 访客点菜：公开提交 → 服务端累加点过次数 + PushPlus 微信通知 owner（config.json 渠道）
+  if (p === '/api/recipe/order' && req.method === 'POST') {
+    const body = await readBody(req);
+    const r = recipeOrder(body);
+    if (r.error) { json(res, 400, { ok: false, error: r.error }); return; }
+    const o = r.order;
+    const lines = o.items.map((it, i) => (i + 1) + '. ' + it.dishName + (it.qty > 1 ? ' ×' + it.qty : ''));
+    const when = new Date(o.ts).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const push = await firePush({
+      ts: o.ts,
+      title: '🍳 ' + o.name + ' 点了 ' + o.items.reduce((s, it) => s + it.qty, 0) + ' 道菜',
+      body: lines.join('\n') + (o.note ? '\n备注：' + o.note : '') + '\n\n' + when
+      // 不带 wx → resolvePushCfg 回退 config.json（owner 的推送 Token）
+    });
+    json(res, 200, { ok: true, order: o, notified: push.ok, pushReason: push.reason || null });
+    return;
+  }
+  // 最近点菜记录（owner 查看谁点了什么）
+  if (p === '/api/recipe/orders' && req.method === 'GET') {
+    const lim = parseInt(u.searchParams.get('limit'), 10);
+    json(res, 200, { ok: true, orders: recipeOrders(lim) });
+    return;
+  }
+  // 删除一条点菜记录
+  if (p === '/api/recipe/order/delete' && req.method === 'POST') {
+    const body = await readBody(req);
+    const ok = recipeOrderDelete(body.id);
+    if (!ok) { json(res, 404, { ok: false, error: '记录不存在或已删除' }); return; }
+    json(res, 200, { ok: true, orders: recipeOrders(50) });
+    return;
+  }
   if (p === '/api/health') {
     json(res, 200, {
       ok: true,
@@ -674,7 +878,16 @@ module.exports = {
   isConfigured: isConfigured,
   loadConfig: loadConfig,
   store: store,
-  _setTransport: function (fn) { sendRequest = fn || httpsJson; }
+  _setTransport: function (fn) { sendRequest = fn || httpsJson; },
+  // 家庭菜谱（单测用）
+  recipeStore: recipeStore,
+  recipeSave: recipeSave,
+  recipeOrder: recipeOrder,
+  recipeOrders: recipeOrders,
+  recipeOrderDelete: recipeOrderDelete,
+  loadRecipe: loadRecipe,
+  persistRecipe: persistRecipe,
+  paths_recipe: { RECIPE_PATH: RECIPE_PATH, RECIPE_SNAP_PREFIX: RECIPE_SNAP_PREFIX, RECIPE_BODY_MAX: RECIPE_BODY_MAX }
 };
 
 if (require.main === module) {

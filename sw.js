@@ -1,14 +1,17 @@
 // 缓存版本：必须与 js/accounting.js 中的 APP_VERSION 保持一致
-const CACHE_NAME = 'life-manager-v5.41';
+const CACHE_NAME = 'life-manager-v5.42';
 const ASSETS = [
     './',
     './index.html',
+    './menu.html',
     './css/accounting.css',
     './css/birthday.css',
     './css/schedule.css',
+    './css/recipe.css',
     './js/accounting.js',
     './js/schedule.js',
     './js/birthday.js',
+    './js/recipe.js',
     './manifest.json',
     './lib/lunar.min.js',
     './lib/supabase.min.js',

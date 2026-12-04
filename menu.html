@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="theme-color" content="#FFB627">
+    <title>家庭小厨房 · 点菜</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: #FFF9EF;
+            color: #4A3B2A;
+            padding-bottom: 90px;
+        }
+        /* ===== Hero ===== */
+        .hero {
+            margin: 12px 12px 0;
+            background: #fff;
+            border-radius: 18px;
+            padding: 14px;
+            box-shadow: 0 2px 14px rgba(245,158,11,.12);
+            display: flex; align-items: center; gap: 10px;
+        }
+        .hero-avatar {
+            width: 44px; height: 44px; border-radius: 50%;
+            background: linear-gradient(135deg,#FFE3A3,#FFD07A);
+            display: flex; align-items: center; justify-content: center; font-size: 24px; flex-shrink: 0;
+        }
+        .hero-title { font-size: 16px; font-weight: 700; }
+        .hero-sub { font-size: 11px; color: #A89680; margin-top: 2px; }
+        /* ===== 工具行 ===== */
+        .toolbar { display: flex; gap: 8px; margin: 12px 12px 0; }
+        .search {
+            flex: 1; min-width: 0; border: none; outline: none;
+            background: #F6F1E7; border-radius: 20px; padding: 8px 14px; font-size: 13px; color: #4A3B2A;
+        }
+        /* ===== 主体 ===== */
+        .body { display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 0; }
+        .rail { width: 88px; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 12px; }
+        .cat {
+            display: flex; align-items: center; gap: 4px; padding: 9px 6px; border-radius: 12px;
+            background: #fff; font-size: 11px; cursor: pointer; border: 1px solid transparent; overflow: hidden;
+        }
+        .cat.active { background: #FFF0D4; border-color: #FFB627; font-weight: 700; }
+        .cat-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .list { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+        .dish {
+            display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 14px;
+            padding: 10px; box-shadow: 0 1px 8px rgba(74,59,42,.07);
+        }
+        .dish-img {
+            width: 86px; height: 86px; border-radius: 12px; object-fit: cover; flex-shrink: 0; background: #F6F1E7;
+            display: flex; align-items: center; justify-content: center; font-size: 30px; color: #A89680;
+        }
+        .info { flex: 1; min-width: 0; }
+        .name { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .stars { font-size: 12px; color: #F5A623; letter-spacing: 1px; margin-top: 2px; }
+        .meta { font-size: 11px; color: #A89680; margin-top: 3px; }
+        .cost { font-size: 13px; font-weight: 700; color: #3E7C59; margin-top: 3px; }
+        .plus {
+            width: 30px; height: 30px; border-radius: 50%; background: #3E7C59; color: #fff;
+            font-size: 18px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0; cursor: pointer; line-height: 1;
+        }
+        .plus:active { transform: scale(.9); }
+        .plus.in-cart { background: #FFB627; }
+        .empty { text-align: center; color: #A89680; font-size: 13px; padding: 50px 16px; line-height: 1.8; }
+        /* ===== 底部栏 ===== */
+        .bottombar {
+            position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+            background: #fff; box-shadow: 0 -2px 14px rgba(74,59,42,.10);
+            padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+            display: flex; align-items: center; gap: 10px;
+        }
+        .cartbtn {
+            width: 46px; height: 46px; border-radius: 50%; background: #F6F1E7;
+            display: flex; align-items: center; justify-content: center; font-size: 22px;
+            position: relative; cursor: pointer; flex-shrink: 0;
+        }
+        .cartbtn .badge {
+            position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px;
+            background: #E74C3C; color: #fff; font-size: 11px; font-weight: 700;
+            border-radius: 9px; display: flex; align-items: center; justify-content: center; padding: 0 4px;
+        }
+        .submit {
+            flex: 1; height: 44px; border: none; outline: none; border-radius: 22px;
+            background: #FFB627; color: #4A3B2A; font-size: 15px; font-weight: 700; cursor: pointer;
+        }
+        .submit:disabled { background: #E5DEC8; color: #A89680; }
+        /* ===== 菜篮弹层 ===== */
+        .mask {
+            position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 100;
+            display: none; align-items: flex-end; justify-content: center;
+        }
+        .mask.active { display: flex; }
+        .sheet {
+            width: 100%; max-width: 480px; background: #FFF9EF;
+            border-radius: 20px 20px 0 0; padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+            max-height: 80vh; overflow-y: auto;
+        }
+        .sheet-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; display: flex; justify-content: space-between; }
+        .sheet-close { color: #A89680; font-size: 14px; cursor: pointer; }
+        .cart-row { display: flex; align-items: center; gap: 8px; background: #fff; border-radius: 10px; padding: 9px 10px; margin-bottom: 8px; }
+        .cart-row-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; }
+        .qty-ctrl { display: flex; align-items: center; gap: 10px; }
+        .qty-btn {
+            width: 26px; height: 26px; border-radius: 50%; background: #F6F1E7; border: none;
+            font-size: 16px; font-weight: 700; color: #4A3B2A; cursor: pointer; line-height: 1;
+        }
+        .qty-num { font-size: 14px; font-weight: 700; min-width: 18px; text-align: center; }
+        .form-row { margin-top: 12px; }
+        .form-label { display: block; font-size: 12px; color: #A89680; margin-bottom: 5px; }
+        .form-input, .form-area {
+            width: 100%; border: none; outline: none; background: #fff; border-radius: 10px;
+            padding: 10px 12px; font-size: 14px; color: #4A3B2A; caret-color: #F59E0B;
+        }
+        .form-area { min-height: 60px; resize: vertical; font-family: inherit; }
+        .sheet-submit {
+            width: 100%; height: 46px; border: none; outline: none; border-radius: 23px;
+            background: #FFB627; color: #4A3B2A; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 14px;
+        }
+        .sheet-submit:disabled { background: #E5DEC8; color: #A89680; }
+        /* ===== 成功态 ===== */
+        .done { text-align: center; padding: 40px 20px; }
+        .done-icon { font-size: 52px; }
+        .done-title { font-size: 18px; font-weight: 700; margin: 12px 0 6px; }
+        .done-sub { font-size: 13px; color: #A89680; line-height: 1.8; }
+        .again {
+            margin-top: 18px; display: inline-block; background: #FFB627; color: #4A3B2A;
+            font-size: 14px; font-weight: 700; border-radius: 20px; padding: 10px 24px; cursor: pointer; border: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="hero">
+        <span class="hero-avatar">🍳</span>
+        <div>
+            <div class="hero-title">家庭小厨房 · 欢迎点菜</div>
+            <div class="hero-sub">公告：三餐四季，人间烟火</div>
+        </div>
+    </div>
+    <div class="toolbar">
+        <input type="text" class="search" id="search" placeholder="🔍 搜索想吃的菜" oninput="onSearch(this.value)">
+    </div>
+    <div class="body">
+        <div class="rail" id="rail"></div>
+        <div class="list" id="list"><div class="empty">正在加载菜谱…</div></div>
+    </div>
+
+    <!-- 底部栏 -->
+    <div class="bottombar">
+        <div class="cartbtn" onclick="openCart()">🛒<span class="badge" id="cartBadge" style="display:none">0</span></div>
+        <button class="submit" id="submitBtn" onclick="openCart()" disabled>请先选菜</button>
+    </div>
+
+    <!-- 菜篮弹层 -->
+    <div class="mask" id="cartMask" onclick="if(event.target===this)closeCart()">
+        <div class="sheet">
+            <div class="sheet-title"><span>🛒 我的菜篮</span><span class="sheet-close" onclick="closeCart()">收起 ✕</span></div>
+            <div id="cartRows"></div>
+            <div class="form-row">
+                <label class="form-label">我的名字（让主人知道谁点的）</label>
+                <input type="text" class="form-input" id="whoInput" placeholder="如：小明" maxlength="20">
+            </div>
+            <div class="form-row">
+                <label class="form-label">备注（选填）</label>
+                <textarea class="form-area" id="noteInput" placeholder="如：明天中午想吃，少辣" maxlength="200"></textarea>
+            </div>
+            <button class="sheet-submit" id="sheetSubmit" onclick="submitOrder()">提交点菜 🍳</button>
+        </div>
+    </div>
+
+    <!-- 成功页 -->
+    <div class="mask" id="doneMask">
+        <div class="sheet done">
+            <div class="done-icon">🎉</div>
+            <div class="done-title" id="doneTitle">点菜成功！</div>
+            <div class="done-sub" id="doneSub"></div>
+            <button class="again" onclick="resetAfterDone()">再点几道</button>
+        </div>
+    </div>
+
+<script>
+(function () {
+    'use strict';
+    var menuData = null;      // {categories, dishes}
+    var curCat = 'all';
+    var kw = '';
+    var cart = {};            // dishId → qty
+    var submitting = false;
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function starStr(n) {
+        var full = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+        return '★★★★★'.slice(0, full) + '☆☆☆☆☆'.slice(0, 5 - full);
+    }
+    function dishById(id) {
+        if (!menuData) return null;
+        for (var i = 0; i < menuData.dishes.length; i++) if (menuData.dishes[i].id === id) return menuData.dishes[i];
+        return null;
+    }
+    function catById(id) {
+        if (!menuData) return null;
+        for (var i = 0; i < menuData.categories.length; i++) if (menuData.categories[i].id === id) return menuData.categories[i];
+        return null;
+    }
+
+    function load() {
+        fetch('/api/recipe/data', { cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || !res.ok || !res.data) throw new Error('bad data');
+                menuData = res.data;
+                render();
+            })
+            .catch(function () {
+                document.getElementById('list').innerHTML = '<div class="empty">😣 菜谱加载失败，请稍后刷新重试</div>';
+            });
+    }
+
+    function render() {
+        // 分类栏
+        var noneCount = 0;
+        menuData.dishes.forEach(function (d) { if (!catById(d.catId)) noneCount++; });
+        var html = '<div class="cat ' + (curCat === 'all' ? 'active' : '') + '" onclick="pickCat(\'all\')"><span>🍽️</span><span class="cat-name">全部</span></div>';
+        menuData.categories.forEach(function (c) {
+            html += '<div class="cat ' + (curCat === c.id ? 'active' : '') + '" onclick="pickCat(\'' + c.id + '\')"><span>' + esc(c.emoji || '😋') + '</span><span class="cat-name">' + esc(c.name) + '</span></div>';
+        });
+        if (noneCount) {
+            html += '<div class="cat ' + (curCat === '_none' ? 'active' : '') + '" onclick="pickCat(\'_none\')"><span>❓</span><span class="cat-name">未分类</span></div>';
+        }
+        document.getElementById('rail').innerHTML = html;
+        renderDishes();
+    }
+
+    function renderDishes() {
+        var dishes = menuData.dishes.filter(function (d) {
+            if (curCat === 'all') return true;
+            if (curCat === '_none') return !catById(d.catId);
+            return d.catId === curCat;
+        });
+        if (kw) {
+            var k = kw.toLowerCase();
+            dishes = dishes.filter(function (d) {
+                return (d.name || '').toLowerCase().indexOf(k) >= 0 || (d.note || '').toLowerCase().indexOf(k) >= 0;
+            });
+        }
+        if (!dishes.length) {
+            document.getElementById('list').innerHTML = '<div class="empty">' + (kw ? '没有找到「' + esc(kw) + '」相关菜谱' : '主人还没上传菜谱，稍后再来看看~') + '</div>';
+            return;
+        }
+        dishes.sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+        var html = dishes.map(function (d) {
+            var inCart = cart[d.id] > 0;
+            var img = d.img
+                ? '<img class="dish-img" src="' + d.img + '" alt="" loading="lazy">'
+                : '<div class="dish-img">🍽️</div>';
+            return '<div class="dish">' + img +
+                '<div class="info">' +
+                    '<div class="name">' + esc(d.name) + '</div>' +
+                    '<div class="stars">' + starStr(d.rating) + '</div>' +
+                    '<div class="meta">点过 ' + (Number(d.orderTimes) || 0) + ' 次</div>' +
+                    (d.cost ? '<div class="cost">🌾 ' + esc(d.cost) + '</div>' : '') +
+                '</div>' +
+                '<span class="plus ' + (inCart ? 'in-cart' : '') + '" id="plus_' + esc(d.id) + '" onclick="addToCart(\'' + esc(d.id) + '\')">' + (inCart ? cart[d.id] : '+') + '</span>' +
+                '</div>';
+        }).join('');
+        document.getElementById('list').innerHTML = html;
+    }
+
+    function renderCartBadge() {
+        var total = 0;
+        for (var k in cart) total += cart[k];
+        var badge = document.getElementById('cartBadge');
+        var btn = document.getElementById('submitBtn');
+        if (total > 0) {
+            badge.style.display = '';
+            badge.textContent = total;
+            btn.disabled = false;
+            btn.textContent = '去下单（' + total + ' 道菜）';
+        } else {
+            badge.style.display = 'none';
+            btn.disabled = true;
+            btn.textContent = '请先选菜';
+        }
+    }
+
+    function addToCart(id) {
+        var d = dishById(id);
+        if (!d) return;
+        cart[id] = (cart[id] || 0) + 1;
+        var el = document.getElementById('plus_' + id);
+        if (el) { el.classList.add('in-cart'); el.textContent = cart[id]; }
+        renderCartBadge();
+    }
+
+    function decFromCart(id) {
+        if (!cart[id]) return;
+        cart[id]--;
+        if (cart[id] <= 0) {
+            delete cart[id];
+            var el = document.getElementById('plus_' + id);
+            if (el) { el.classList.remove('in-cart'); el.textContent = '+'; }
+        } else {
+            var el2 = document.getElementById('plus_' + id);
+            if (el2) el2.textContent = cart[id];
+        }
+        renderCartRows();
+        renderCartBadge();
+    }
+
+    function incFromCart(id) {
+        addToCart(id);
+        renderCartRows();
+    }
+
+    function renderCartRows() {
+        var ids = Object.keys(cart);
+        if (!ids.length) {
+            document.getElementById('cartRows').innerHTML = '<div class="empty" style="padding:24px">菜篮空空的，先去选几道菜吧 🍽️</div>';
+            return;
+        }
+        document.getElementById('cartRows').innerHTML = ids.map(function (id) {
+            var d = dishById(id);
+            if (!d) return '';
+            return '<div class="cart-row">' +
+                '<span class="cart-row-name">' + esc(d.name) + '</span>' +
+                '<span class="qty-ctrl">' +
+                    '<button class="qty-btn" onclick="decFromCart(\'' + esc(id) + '\')">−</button>' +
+                    '<span class="qty-num">' + cart[id] + '</span>' +
+                    '<button class="qty-btn" onclick="incFromCart(\'' + esc(id) + '\')">+</button>' +
+                '</span></div>';
+        }).join('');
+    }
+
+    function openCart() {
+        if (document.getElementById('submitBtn').disabled) return;
+        renderCartRows();
+        var saved = '';
+        try { saved = localStorage.getItem('menu_who') || ''; } catch (e) {}
+        document.getElementById('whoInput').value = saved;
+        document.getElementById('cartMask').classList.add('active');
+    }
+
+    function closeCart() {
+        document.getElementById('cartMask').classList.remove('active');
+    }
+
+    function submitOrder() {
+        if (submitting) return;
+        var ids = Object.keys(cart);
+        if (!ids.length) { toast('先选几道菜吧'); return; }
+        var who = document.getElementById('whoInput').value.trim();
+        if (!who) { toast('请填写你的名字，让主人知道谁点的菜'); return; }
+        var note = document.getElementById('noteInput').value.trim();
+        submitting = true;
+        var btn = document.getElementById('sheetSubmit');
+        btn.disabled = true;
+        btn.textContent = '提交中…';
+        var items = ids.map(function (id) { return { dishId: id, qty: cart[id] }; });
+        fetch('/api/recipe/order', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: who, items: items, note: note })
+        }).then(function (r) { return r.json(); }).then(function (res) {
+            submitting = false;
+            btn.disabled = false;
+            btn.textContent = '提交点菜 🍳';
+            if (!res || !res.ok) { toast(res && res.error ? res.error : '提交失败，请重试'); return; }
+            try { localStorage.setItem('menu_who', who); } catch (e) {}
+            closeCart();
+            var total = res.order.items.reduce(function (s, it) { return s + it.qty; }, 0);
+            document.getElementById('doneTitle').textContent = who + '，点菜成功！';
+            document.getElementById('doneSub').innerHTML =
+                '已选 ' + total + ' 道菜，主人会尽快安排～<br>' +
+                (res.notified ? '📲 已微信通知主人' : '📩 主人上线后会看到你的点菜');
+            document.getElementById('doneMask').classList.add('active');
+        }).catch(function () {
+            submitting = false;
+            btn.disabled = false;
+            btn.textContent = '提交点菜 🍳';
+            toast('网络异常，请稍后重试');
+        });
+    }
+
+    function resetAfterDone() {
+        document.getElementById('doneMask').classList.remove('active');
+        cart = {};
+        renderDishes();
+        renderCartBadge();
+        load(); // 刷新点过次数
+    }
+
+    function toast(msg) {
+        var t = document.createElement('div');
+        t.textContent = msg;
+        t.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(74,59,42,.92);color:#fff;font-size:13px;padding:9px 16px;border-radius:20px;z-index:200;max-width:80vw;text-align:center;';
+        document.body.appendChild(t);
+        setTimeout(function () { t.remove(); }, 2200);
+    }
+
+    // ===== 导出（inline onclick 用） =====
+    window.pickCat = function (id) { curCat = id; render(); };
+    window.onSearch = function (v) { kw = (v || '').trim(); renderDishes(); };
+    window.addToCart = addToCart;
+    window.decFromCart = decFromCart;
+    window.incFromCart = incFromCart;
+    window.openCart = openCart;
+    window.closeCart = closeCart;
+    window.submitOrder = submitOrder;
+    window.resetAfterDone = resetAfterDone;
+
+    load();
+})();
+
+// 搜索框 inline handler 直接挂在 input 上（上面的 window.onSearch 已定义）
+document.getElementById('search').setAttribute('oninput', 'onSearch(this.value)');
+</script>
+</body>
+</html>

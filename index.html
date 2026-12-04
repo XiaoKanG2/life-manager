@@ -12,6 +12,7 @@
     <link rel="stylesheet" href="css/accounting.css">
     <link rel="stylesheet" href="css/birthday.css">
     <link rel="stylesheet" href="css/schedule.css">
+    <link rel="stylesheet" href="css/recipe.css">
     <script src="lib/lunar.min.js"></script>
 </head>
 <body>
@@ -200,6 +201,30 @@
             </div>
             <div class="sch-tip" id="schTip"></div>
             <div id="schContent"></div>
+        </div>
+
+        <!-- ========== 家庭菜谱页 ========== -->
+        <div class="page page-recipe" id="page-recipe">
+            <div class="rc-hero">
+                <div class="rc-hero-top">
+                    <span class="rc-hero-avatar">🍳</span>
+                    <div class="rc-hero-info">
+                        <div class="rc-hero-title">家庭小厨房 <span class="rc-sync-badge" id="rcSyncBadge"></span></div>
+                        <div class="rc-hero-sub">公告：三餐四季，人间烟火</div>
+                    </div>
+                    <span class="rc-share-btn" onclick="Recipe.shareMenu()">🔗 邀请点菜</span>
+                </div>
+                <div class="rc-toolbar">
+                    <input type="text" class="rc-search" id="rcSearch" placeholder="🔍 搜索菜谱" oninput="Recipe.onSearch(this.value)">
+                    <span class="rc-add-btn" onclick="Recipe.openDishModal()">＋ 添加</span>
+                    <span class="rc-manage-btn" onclick="Recipe.openOrdersModal()">📋 记录</span>
+                    <span class="rc-manage-btn" onclick="Recipe.openCatModal()">管理</span>
+                </div>
+            </div>
+            <div class="rc-body">
+                <div class="rc-cat-rail" id="rcCatRail"></div>
+                <div class="rc-dish-list" id="rcDishList"></div>
+            </div>
         </div>
 
         <!-- ========== 设置页 ========== -->
@@ -557,6 +582,99 @@
             </div>
         </div>
 
+        <!-- ========== 菜谱：菜品编辑弹窗 ========== -->
+        <div class="modal-overlay" id="recipeDishModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="modal-close" onclick="Recipe.closeDishModal()">✕</span>
+                    <span class="modal-title" id="rcDishModalTitle">添加菜谱</span>
+                    <span class="modal-save" onclick="Recipe.saveDish()">保存</span>
+                </div>
+                <div class="modal-body">
+                    <div class="form-row">
+                        <label class="form-label">菜品图片</label>
+                        <div class="rc-img-edit">
+                            <img class="rc-img-preview" id="rcImgPreview" src="" style="display:none" onclick="Recipe.pickImage()">
+                            <div class="rc-img-empty" id="rcImgEmpty" onclick="Recipe.pickImage()">📷<br>点击上传</div>
+                            <input type="file" id="rcImgFile" accept="image/*" style="display:none" onchange="Recipe.onImageFile(this)">
+                            <span class="rc-img-clear" id="rcImgClear" style="display:none" onclick="Recipe.clearImage()">移除图片</span>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">菜名</label>
+                        <input type="text" class="note-input" id="rcDishName" placeholder="如：鱼香肉丝" maxlength="30">
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">分类</label>
+                        <select class="note-input" id="rcDishCat"></select>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">评分</label>
+                        <div class="rc-star-pick" id="rcStarPick"></div>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">成本（选填）</label>
+                        <input type="text" class="note-input" id="rcDishCost" placeholder="如：52（元）" maxlength="10" inputmode="decimal">
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">做法</label>
+                        <textarea class="note-input rc-steps-input" id="rcDishSteps" rows="5" placeholder="每行一步，如：&#10;1. 肉丝加盐料酒淀粉腌制&#10;2. 调鱼香汁备用&#10;3. 热油下锅爆炒…"></textarea>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">备注（选填）</label>
+                        <input type="text" class="note-input" id="rcDishNote" placeholder="如：口味偏辣，孩子吃的版本减辣" maxlength="100">
+                    </div>
+                    <div class="sync-actions" id="rcDelRow" style="display:none">
+                        <button class="sync-btn sync-btn-danger" onclick="Recipe.deleteDish()">🗑️ 删除该菜谱</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========== 菜谱：菜品详情弹窗 ========== -->
+        <div class="modal-overlay" id="recipeDetailModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="modal-close" onclick="Recipe.closeDetail()">✕</span>
+                    <span class="modal-title" id="rcDetailTitle">菜品详情</span>
+                    <span class="modal-save" onclick="Recipe.editFromDetail()">编辑</span>
+                </div>
+                <div class="modal-body" id="rcDetailBody"></div>
+            </div>
+        </div>
+
+        <!-- ========== 菜谱：分类管理弹窗 ========== -->
+        <div class="modal-overlay" id="recipeCatModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="modal-close" onclick="Recipe.closeCatModal()">✕</span>
+                    <span class="modal-title">分类管理</span>
+                    <span class="modal-save" onclick="Recipe.addCat()">添加</span>
+                </div>
+                <div class="modal-body">
+                    <div class="rc-cat-add-row">
+                        <input type="text" class="note-input rc-cat-emoji-in" id="rcNewCatEmoji" placeholder="😋" maxlength="4">
+                        <input type="text" class="note-input" id="rcNewCatName" placeholder="新分类名称，如：减脂餐" maxlength="12">
+                    </div>
+                    <div class="rc-cat-list" id="rcCatList"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========== 菜谱：点菜记录弹窗 ========== -->
+        <div class="modal-overlay" id="recipeOrdersModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="modal-close" onclick="Recipe.closeOrdersModal()">✕</span>
+                    <span class="modal-title">📋 点菜记录</span>
+                    <span class="modal-save" onclick="Recipe.refreshOrders()">刷新</span>
+                </div>
+                <div class="modal-body">
+                    <div class="rc-orders-list" id="rcOrdersList"></div>
+                </div>
+            </div>
+        </div>
+
         <!-- ========== 确认弹窗 ========== -->
         <div class="modal-overlay" id="confirmModalOverlay">
             <div class="modal-box confirm-modal">
@@ -734,5 +852,6 @@
     <script src="js/accounting.js"></script>
     <script src="js/schedule.js"></script>
     <script src="js/birthday.js"></script>
+    <script src="js/recipe.js"></script>
 </body>
 </html>

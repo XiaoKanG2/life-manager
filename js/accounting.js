@@ -1,7 +1,7 @@
 /* ========== 资产盘点 - 核心业务逻辑 ========== */
 
 // ==================== 版本号（唯一来源，修改此处即可） ====================
-const APP_VERSION = '5.41';
+const APP_VERSION = '5.42';
 
 // ==================== 存储 Keys ====================
 const ACCOUNT_KEY = 'asset_accounts';
@@ -401,6 +401,7 @@ const DEFAULT_TABS = [
   { id: 'home', label: '资产', icon: '🏠' },
   { id: 'birthday', label: '生日', icon: '🎂' },
   { id: 'schedule', label: '课表', icon: '📅' },
+  { id: 'recipe', label: '菜谱', icon: '🍳' },
   { id: 'settings', label: '设置', icon: '⚙️' }
 ];
 
@@ -602,12 +603,18 @@ function switchPage(page) {
     // v5.32 进入课表页自动拉取云端最新课表（30s 节流），两台设备无需手动操作即可保持一致
     if (typeof schSyncAutoPull === 'function') schSyncAutoPull();
   }
+  // v5.42 家庭菜谱：进入页签自动拉取云端最新菜谱（30s 节流）
+  if (page === 'recipe' && typeof Recipe !== 'undefined') Recipe.onEnter();
 }
 
 // PWA 从后台切回前台且当前在课表页 → 自动拉取（App 长驻后台时启动拉取早已过期）
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible' && currentPage === 'schedule' && typeof schSyncAutoPull === 'function') {
     schSyncAutoPull();
+  }
+  // v5.42 菜谱页长驻后台时切回前台自动拉取最新菜品/点菜统计
+  if (document.visibilityState === 'visible' && currentPage === 'recipe' && typeof Recipe !== 'undefined') {
+    Recipe.cloudPull();
   }
 });
 
@@ -2334,6 +2341,10 @@ async function schSyncAutoPullRun() {
 }
 
 window.schSyncAutoPush = schSyncAutoPush;
+// v5.42：菜谱模块复用公共 Supabase 配置（recipe.js 调用）
+window.getSyncConfig = getSyncConfig;
+window.initSupabase = initSupabase;
+window.sbGetClient = function () { initSupabase(); return _supabaseClient; };
 
 // ==================== 弹窗遮罩关闭 ====================
 

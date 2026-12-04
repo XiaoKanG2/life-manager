@@ -161,7 +161,11 @@ async function rcPullNow(silent) {
   try {
     const res = await fetch(base + '/api/recipe/data', { cache: 'no-store' });
     const r = await res.json().catch(function () { return null; });
-    if (!r || !r.ok || !r.data) return;
+    if (!r || !r.ok || !r.data) {
+      // 后端不可用：Supabase 本体同步不依赖后端，仍走 Supa 分支（含点亮徽标）
+      if (rcSupaReady()) await applySupaPull(silent);
+      return;
+    }
     if (Array.isArray(r.orders)) rcOrdersCache = r.orders;
     // 本地有未上传改动 → 暂不应用（防回灌）；等推送完成后下次拉取再比对
     if (rcDirty) return;
@@ -219,9 +223,15 @@ async function applySupaPull(silent) {
     const client = window.sbGetClient();
     const { data, error } = await client.from('sync_data').select('data, updated_at').eq('sync_key', rcSupaRowKey()).single();
     if (error && error.code !== 'PGRST116') throw error;
-    if (!data || !data.data || !Array.isArray(data.data.categories) || !Array.isArray(data.data.dishes)) return;
+    if (!data || !data.data || !Array.isArray(data.data.categories) || !Array.isArray(data.data.dishes)) {
+      // 云端无行/数据无效：行不存在时上传不可能覆盖任何数据 → 上传本地数据建立云端
+      rcFreshInit = false;
+      rcQueuePush();
+      return;
+    }
     const upd = Date.parse(data.updated_at || '') || 0;
-    if (rcDirty || (upd && upd <= rcLastSbPushAt)) return;
+    if (rcDirty) return;
+    if (upd && upd <= rcLastSbPushAt) { rcSetBadge('synced'); return; } // 云端不比本机新 → 已同步
     // 云端完全为空（从未上传过）→ 上传本地默认分类建立云端
     if (!data.data.categories.length && !data.data.dishes.length) {
       rcFreshInit = false;
@@ -231,7 +241,7 @@ async function applySupaPull(silent) {
     rcFreshInit = false;
     const cloudData = { ver: 1, categories: data.data.categories, dishes: data.data.dishes };
     const same = JSON.stringify(cloudData) === JSON.stringify(recipeData);
-    if (same) return;
+    if (same) { rcSetBadge('synced'); return; } // 两边一致也要点亮「已同步」
     rcApplyingCloud = true;
     try {
       recipeData = cloudData;

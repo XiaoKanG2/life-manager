@@ -26,27 +26,27 @@ const Schedule = (function () {
 
   const DAY_NAMES = ['星期一', '星期二', '星期三', '星期四', '星期五'];
 
-  // 可排课节次（p8 延时一 15:30~16:00；p9/p10 延时二/三）
+  // 可排课节次（2026-12 调整版时间；p8 延时一 15:30~16:00；p9/p10 延时二/三）
   const PERIODS = [
-    { p: 1, label: '第1节', time: '8:20~9:00' },
-    { p: 2, label: '第2节', time: '9:30~10:10' },
-    { p: 3, label: '第3节', time: '10:20~10:55' },
-    { p: 4, label: '第4节', time: '11:05~11:35' },
+    { p: 1, label: '第1节', time: '8:20~8:55' },
+    { p: 2, label: '第2节', time: '9:25~10:00' },
+    { p: 3, label: '第3节', time: '10:15~10:45' },
+    { p: 4, label: '第4节', time: '11:00~11:30' },
     { p: 5, label: '第5节', time: '11:45~12:15' },
-    { p: 6, label: '第6节', time: '14:00~14:35' },
+    { p: 6, label: '第6节', time: '14:00~14:30' },
     { p: 7, label: '第7节', time: '14:45~15:15' },
     { p: 8, label: '延时一', time: '15:30~16:00' },
-    { p: 9, label: '延时二', time: '16:10~16:40' },
-    { p: 10, label: '延时三', time: '16:50~17:20' }
+    { p: 9, label: '延时二', time: '16:15~16:45' },
+    { p: 10, label: '延时三', time: '17:00~17:30' }
   ];
 
   // 固定行（不可排课，仅展示）。duty = 每日值周安排 { 星期: 文本 }，
   // 文本可带单双周前缀（'单：值周' / '双周：值周'），不匹配奇偶的周灰显
   const FIXED_ROWS = [
-    { after: 1, time: '9:00~9:30', label: '守操', duty: { 1: '值周', 4: '值周' } },
+    { after: 1, time: '8:55~9:25', label: '守操', duty: { 1: '值周', 4: '值周' } },
     { after: 5, time: '12:15~12:45', label: '守餐', duty: { 2: '值周', 3: '单周值周', 4: '值周' } },
     { after: 5, time: '13:00~13:45', label: '守午休', duty: { 3: '值周', 5: '值周' } },
-    { after: 10, time: '17:20', label: '放学', duty: { 2: '单：值周', 3: '值周', 4: '单：值周', 5: '双：值周' } }
+    { after: 10, time: '17:30', label: '放学', duty: { 2: '单：值周', 3: '值周', 4: '单：值周', 5: '双：值周' } }
   ];
 
   // 初始模板（来自 2026-09 完整课表：信息科技/编程课 + 延时段，room = 机房号）
@@ -391,7 +391,7 @@ const Schedule = (function () {
 
   function getDutyWeeksSnapshot() { return deepCopy(getDutyWeeksRaw()); }
 
-  // 固定行开始分钟（'9:00~9:30' → 540；'17:20' → 1040；无时间 → null）
+  // 固定行开始分钟（'8:55~9:25' → 535；'17:30' → 1050；无时间 → null）
   function fixedStartMin(time) {
     const hm = String(time || '').split('~')[0].split(':');
     if (hm.length < 2) return null;
